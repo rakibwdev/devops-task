@@ -1,0 +1,59 @@
+// Discover every container through the Docker socket.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// Low-cardinality labels only: container + compose service name.
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.json.receiver]
+}
+
+loki.process "json" {
+  // Only the app emits JSON logs, so parse only its stream.
+  stage.match {
+    selector = "{service=\"app\"}"
+
+    // Extract fields from the JSON log line.
+    stage.json {
+      expressions = {
+        level  = "level",
+        method = "method",
+        path   = "path",
+        status = "status",
+      }
+    }
+
+    // LABEL: level only (a handful of values => low cardinality, used constantly for filtering).
+    stage.labels {
+      values = { level = "" }
+    }
+
+    // path/method/status stay in the log line and are NOT labels: path can have unbounded
+    // values and would explode the number of streams. Filter them at query time with
+    //   {service="app"} | json | path="/error"
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

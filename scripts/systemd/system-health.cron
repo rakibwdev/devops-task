@@ -1,0 +1,3 @@
+# Alternative to the systemd timer. Install with:
+#   sudo install -m 644 scripts/systemd/system-health.cron /etc/cron.d/system-health
+*/5 * * * * root /opt/devops-task/scripts/system_health.sh --quiet --log /var/log/system_health.log

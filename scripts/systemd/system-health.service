@@ -1,0 +1,15 @@
+[Unit]
+Description=System health check (system_health.sh)
+Documentation=file:///opt/devops-task/README.md
+
+[Service]
+Type=oneshot
+# Exit 1 (warning) and 2 (critical) are meaningful results, not unit failures.
+# Remove SuccessExitStatus if you want `systemctl status` to show failed on warnings.
+SuccessExitStatus=1 2
+ExecStart=/opt/devops-task/scripts/system_health.sh --quiet --log /var/log/system_health.log
+# Light hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/log
+PrivateTmp=true

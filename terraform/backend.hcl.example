@@ -1,0 +1,5 @@
+# Copy to backend.hcl (gitignored) and fill in. The bucket is created by terraform/bootstrap.
+bucket       = "YOUR-UNIQUE-STATE-BUCKET"
+region       = "us-east-1"
+encrypt      = true
+use_lockfile = true   # S3 native state locking (Terraform >= 1.10), no DynamoDB table needed

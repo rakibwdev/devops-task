@@ -1,0 +1,105 @@
+# Usage: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up --build -d
+# Only Grafana publishes a port. Everything else lives on the internal `monitoring` network
+# (internal: true => no route to the outside world, not reachable from the host).
+name: devops-task
+
+services:
+  app:
+    networks: [default, monitoring]   # default: host port 8080; monitoring: scraped by Prometheus
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d      # explicit retention
+      - --storage.tsdb.retention.size=2GB      # safety cap for small disks
+      - --web.enable-lifecycle
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    networks: [monitoring]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 512M } } }
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+    pid: host                               # needed to see host processes (read-only usage)
+    volumes:
+      - /:/host:ro,rslave                   # read-only view of the host FS for disk metrics
+    networks: [monitoring]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 128M } } }
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    # cAdvisor reads cgroups + the Docker data dir. All mounts are read-only; no `privileged: true`.
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    devices:
+      - /dev/kmsg                           # kernel messages (OOM events)
+    networks: [monitoring]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 256M } } }
+
+  loki:
+    image: grafana/loki:3.3.2
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 512M } } }
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Docker service discovery needs the socket. Read-only mount still allows API calls,
+      # so treat this container as privileged-equivalent (see README > Security).
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [monitoring]
+    depends_on: [loki]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 256M } } }
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"                         # the ONLY monitoring port exposed to the host
+    networks: [default, monitoring]         # default for the published port, monitoring to reach backends
+    depends_on: [prometheus, loki]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 256M } } }
+
+networks:
+  monitoring:
+    internal: true
+
+volumes:
+  prometheus-data:
+  loki-data:
+  grafana-data:
