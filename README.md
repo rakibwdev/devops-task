@@ -100,8 +100,7 @@ Generate traffic and an error spike:
 ```bash
 for i in $(seq 1 200); do curl -s localhost:8080/ >/dev/null; curl -s localhost:8080/error >/dev/null; done
 ```
-Image size (final): `docker image ls devops-task` -> **TODO(evidence): fill in, expected roughly 60-80 MB**.
-
+Image size (final): `docker image ls devops-task` -> **104 MB** (`devops-task:1.0.0`, `84990c924691`, verified 2026-12-08; content size 25.2 MB).
 ## Tests, lint and the health script
 ```bash
 python -m venv .venv && . .venv/bin/activate
