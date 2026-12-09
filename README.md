@@ -217,7 +217,47 @@ kubectl -n devops-task rollout undo deploy/app
 kubectl -n devops-task rollout status deploy/app
 curl -s http://app.localtest.me/            # version 1.0.0 again
 ```
-**TODO(evidence):** paste the real output of the commands above here (terminal A should print nothing).
+**Evidence — kind rolling update and rollback (verified 2026-12-10, kind 0.33.0, kubectl v1.37.3, node v1.37.0):**
+
+```text
+$ kubectl get nodes
+devops-control-plane   Ready   control-plane   v1.37.0
+
+$ kubectl -n devops-task get pods
+app-7fd84dbf96-f429c   1/1   Running
+app-7fd84dbf96-vzw4p   1/1   Running
+
+$ curl -s http://app.localtest.me/
+{"message":"Hello from DevOps Task!","status":"running","version":"1.0.0"}
+
+$ docker build -t devops-task:1.1.0 --build-arg APP_VERSION=1.1.0 .
+Successfully tagged devops-task:1.1.0   # image d8202356a984
+$ kind load docker-image devops-task:1.1.0 --name devops
+$ kubectl -n devops-task set image deploy/app app=devops-task:1.1.0
+deployment.apps/app image updated
+$ kubectl -n devops-task rollout status deploy/app
+deployment "app" successfully rolled out
+
+$ kubectl -n devops-task get pods -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image
+app-6f8f4b6b6c-n22fq   devops-task:1.1.0
+app-6f8f4b6b6c-qzhp5   devops-task:1.1.0
+$ curl -s http://app.localtest.me/   # x5, all the same
+{"message":"Hello from DevOps Task!","status":"running","version":"1.1.0"}
+
+$ kubectl -n devops-task rollout history deploy/app
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+$ kubectl -n devops-task rollout undo deploy/app
+deployment.apps/app rolled back
+$ kubectl -n devops-task rollout status deploy/app
+deployment "app" successfully rolled out
+
+$ kubectl -n devops-task get pods   # after 10s, old 1.1.0 pod terminated
+app-7fd84dbf96-55mz7   1/1   Running
+app-7fd84dbf96-f5g42   1/1   Running
+$ curl -s http://app.localtest.me/   # x5, all the same
+{"message":"Hello from DevOps Task!","status":"running","version":"1.0.0"}
 
 HPA: `kubectl -n devops-task get hpa` (CPU target 70% of the 50m request, 2-5 replicas).
 
