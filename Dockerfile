@@ -3,7 +3,7 @@
 # ---- Stage 1: install dependencies into an isolated directory ----
 # TODO: pin by digest for full reproducibility, e.g. python:3.11.11-slim-bookworm@sha256:...
 #       (get it with: docker buildx imagetools inspect python:3.11.11-slim-bookworm)
-FROM python:3.11.11-slim-bookworm AS builder
+FROM python:3.15.0-slim-bookworm AS builder
 WORKDIR /build
 COPY requirements.txt .
 RUN pip install --no-cache-dir --target=/deps -r requirements.txt
