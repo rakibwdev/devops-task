@@ -1,0 +1,18 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+health_log.txt*
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform/backend.hcl
+*.tfplan
+crash.log
+# Kubernetes secrets (never commit real ones)
+k8s/**/secret.yaml

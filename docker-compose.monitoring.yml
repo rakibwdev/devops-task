@@ -36,14 +36,20 @@ services:
     deploy: { resources: { limits: { memory: 128M } } }
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: gcr.io/cadvisor/cadvisor:v0.47.2
     # cAdvisor reads cgroups + the Docker data dir. All mounts are read-only; no `privileged: true`.
+    # Host uses Docker with the containerd image store (/var/lib/docker/image/ only has
+    # identity-cache.db, no overlayfs/layerdb), so cAdvisor cannot map Docker containers
+    # via the old layerdb path. Use containerd (namespace moby) instead.
+    command: "--containerd=/run/containerd/containerd.sock --containerd-namespace=moby"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
     devices:
       - /dev/kmsg                           # kernel messages (OOM events)
     networks: [monitoring]
