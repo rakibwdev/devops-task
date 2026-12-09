@@ -21,7 +21,7 @@ jobs:
     name: Lint + test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -43,7 +43,7 @@ jobs:
       image: ${{ steps.vars.outputs.image }}
       sha_tag: ${{ steps.vars.outputs.sha_tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Compute names and tags
         id: vars
@@ -109,7 +109,7 @@ jobs:
       IMAGE: ${{ needs.build-push.outputs.image }}:${{ needs.build-push.outputs.sha_tag }}
       DEPLOY_ENV: ${{ vars.DEPLOY_ENV }}          # staging | prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
