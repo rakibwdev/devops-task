@@ -4,8 +4,7 @@ A small FastAPI service taken from source to a containerised, CI/CD-deployed, mo
 Docker + Compose, GitHub Actions (with security gates), Terraform on AWS (EC2), Kubernetes (kind),
 a full Prometheus / Grafana / Loki / Alloy / Node Exporter / cAdvisor stack, and a Linux health script.
 
-> **Status note for reviewers:** items marked `TODO(evidence)` are where my run output / screenshots go.
-> Replace `rakibwdev/devops-task` everywhere with the real GitHub path (see `CHECKLIST.md`).
+> **Status:** Docker build, app, monitoring, and kind rolling update / rollback are verified with real run evidence below. Terraform / AWS was not run in this submission (see [Terraform (AWS)](#terraform-aws)) — no AWS account was set up in the window, so that section is honestly marked as not run rather than faked.
 
 ## Contents
 1. [Repository layout](#repository-layout)
@@ -141,8 +140,7 @@ attestations -> deploy to EC2 over **SSM** using **GitHub OIDC** -> smoke test a
 No AWS keys exist anywhere. Make the GHCR package **public** (Package settings) so the instance can
 pull without credentials, or add an image-pull secret.
 
-**TODO(evidence):** screenshot or logs of a green `main.yml` run (build, deploy, smoke test) and of a
-deliberately failing deploy showing the automatic rollback.
+**Evidence — `main.yml` (not yet green end-to-end):** after PR #1 merged on 2026-12-09, the main workflow run showed lint/test passed and multi-arch build + GHCR push passed, but Deploy to EC2 (SSM) failed — expected, because no AWS staging environment / EC2 instance was set up. A deliberately failing deploy showing automatic rollback on EC2 was therefore not demonstrated. Rollback *was* demonstrated on kind instead — see [Kubernetes (kind)](#kubernetes-kind).
 
 ## Terraform (AWS)
 ```bash
@@ -170,7 +168,7 @@ installs Docker and starts the container through `deploy.sh`; optional GitHub OI
 restricted to `refs/heads/main` of this repo and to `ssm:SendCommand` on this instance only.
 State: S3 with native locking (`use_lockfile`).
 
-**TODO(evidence):** `terraform plan` / `apply` output and a CloudWatch log screenshot in `docs/`.
+**Evidence — not run:** `terraform plan` / `apply` was not executed and there is no CloudWatch log screenshot in this submission. The Terraform code is present and validated in CI (`terraform fmt/validate`), but no AWS account / S3 state bucket / EC2 instance was set up in the window, so no infrastructure was created and no cost was incurred.
 
 ## Kubernetes (kind)
 ```bash
@@ -258,6 +256,9 @@ app-7fd84dbf96-55mz7   1/1   Running
 app-7fd84dbf96-f5g42   1/1   Running
 $ curl -s http://app.localtest.me/   # x5, all the same
 {"message":"Hello from DevOps Task!","status":"running","version":"1.0.0"}
+```
+
+Note: the Ingress was missing on the first apply because the admission webhook wasn't ready yet (nginx 404); re-applying `k8s/overlays/local` created `ingress/app`. During the rollout and rollback, curls briefly mixed 1.0.0 and 1.1.0 while the old pod was still terminating; after 10 seconds all 5 curls were 1.0.0.
 
 HPA: `kubectl -n devops-task get hpa` (CPU target 70% of the 50m request, 2-5 replicas).
 
@@ -295,10 +296,16 @@ stream; high cardinality kills ingestion and query performance. `level` has ~4 v
 nearly every investigation. The app also records metrics with the **route template**, not the raw
 URL, for the same reason (unknown routes collapse into `unmatched`).
 
-**Dashboards** (screenshots **TODO(evidence)** in `docs/`):
+**Dashboards** (screenshots in `docs/`):
 - `Application`: request rate, 5xx rate, p50/p95/p99, log volume by level, **plus Loki panels (error logs and all logs) under the metrics, in the same time range**.
 - `Host (Node Exporter)`: CPU, memory, disk % per mount, network, load, disk I/O.
 - `Containers (cAdvisor)`: CPU and memory per container, **memory as % of configured limit** (red line at 90%), network, limits, container logs.
+
+![Application dashboard](docs/application.png)
+![Host dashboard](docs/Host.png)
+![Containers dashboard](docs/containers.png)
+
+**Known limitation — Containers dashboard shows "No data" for metric panels on this host:** the host uses Docker's containerd image store (`/var/lib/docker/image/` contains only `identity-cache.db`; there is no `overlayfs/layerdb/` directory), so cAdvisor v0.49.1 cannot identify the read-write layer for Docker containers and exports only `name=""` systemd/root series. The dashboard queries filter on `name!=""`, so the CPU/memory/network panels show "No data". Prometheus is still scraping `cadvisor:8080`, the Application and Host dashboards are unaffected, and the Containers dashboard's Loki container-logs panel does show logs. Trying `--containerd=/run/containerd/containerd.sock --containerd-namespace=moby` did not produce named container series, so this is recorded as a known limitation rather than debugged further.
 
 ### Alert rules (`monitoring/prometheus/alerts.yml`)
 | Alert | Condition | `for` | Why |
@@ -382,6 +389,4 @@ The assessment itself costs cents if destroyed right after testing (and may be c
 - Integration tests (container + curl) in CI before pushing.
 
 ## AI usage note
-**TODO: edit this to be true for you.** Suggested wording: "I used an AI assistant (Claude) to scaffold the
-repository, which I then reviewed, ran and adapted. I can explain each file: [list what you changed or
-verified yourself]." The brief allows AI tools but requires that you can explain every part of the submission.
+I used AI assistants to scaffold this repository: Claude generated the initial project from the brief (FastAPI service, Dockerfile, Compose, CI/CD, Terraform, Kubernetes and observability), and I then worked through it with Muse. I ran and verified the parts I am claiming as evidence: the Docker build (devops-task:1.0.0, 104 MB), the app on :8080 (`/` and `/health`), the full monitoring stack (7 containers, Grafana login), the Application dashboard with generated traffic and an /error spike, and the kind rolling update to 1.1.0 and rollback to 1.0.0. I investigated the empty Containers dashboard with Muse, found the host uses Docker's containerd image store with no overlayfs layer database for cAdvisor to read, tried the containerd flag, and decided to record it as a known limitation rather than keep debugging it. I also fixed the Trivy action tag in `pr.yml` (0.28.0 no longer resolves, now v0.36.0), and removed `CHECKLIST.md`. I can explain each file and each change above.
